@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (2026-12-06)
+
+- Dependency updates:
+  - Bump the actions group across 1 directory with 2 updates (#1)
+  - Bump the npm group with 5 updates (#2)
+
 ## 0.1.0 — 2026-12-06
 
 - Add SpecStream `web_search`, `custom_search`, `read`, and `extract_pages` SQL table functions.
