@@ -195,3 +195,8 @@ opt-in (`make test-live`) and spend API credit. Do not put keys in fixtures or f
 Release readiness additionally requires `make check-production`, including authenticated
 concurrent stock DuckDB clients and a Linux Docker SQL run with dummy credentials.
 Keep `SPECSTREAM_WORKER_TOKEN` (transport authentication) distinct from SpecStream API keys.
+
+`make test-replicas` verifies two independent HTTP workers behind a round-robin proxy.
+The current functions do not persist application state via `BoundStorage`; their signed
+cursors allow replicas with matching signing/authentication configuration and independent
+SQLite files. If adding shared state or blob externalization, verify a shared backend.

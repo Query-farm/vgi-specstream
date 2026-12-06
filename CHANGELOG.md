@@ -12,6 +12,8 @@
   production smoke checks and an optional standalone executable build.
 - Add account-isolation tests with eight concurrent SQL clients, Linux Docker SQL checks
   under a non-root user with a read-only root, and release CI gates.
+- Verify two independent HTTP replicas behind a round-robin proxy with a shared signing
+  key, separate SQLite files, and no session affinity.
 
 Targets: @query-farm/vgi 0.52.1, DuckDB 2.0.1 with signed VGI from query_farm,
 Haybarn 2.0.1rc3 for SQLLogicTest, and vgi-lint-check 2.x (unpinned).

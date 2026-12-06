@@ -67,7 +67,7 @@ template-diff: ## Show upstream template changes since this project was created
 clean: ## Remove build outputs and tool caches
 	rm -rf node_modules .tools dist
 
-.PHONY: test-duckdb test-live test-production test-docker check-production package
+.PHONY: test-duckdb test-live test-production test-replicas test-docker check-production package
 
 test-duckdb: build ## Offline fixtures through stock DuckDB 2.0.1
 	uv run --with duckdb==2.0.1 python ci/verify-duckdb.py
@@ -83,7 +83,10 @@ package: build ## Compile a standalone executable for this host
 test-production: build ## Credentials, HTTP authentication and concurrency on stock DuckDB 2.0.1
 	uv run --with duckdb==2.0.1 python ci/check-production.py
 
+test-replicas: build ## Two independent workers behind a round-robin proxy, with a shared signing key
+	uv run --with duckdb==2.0.1 python ci/check-production.py --replicas 2
+
 test-docker: ## Production Linux image + Linux DuckDB, read-only filesystem and non-root user
 	python3 ci/check-docker.py
 
-check-production: check test-production test-docker ## Full local release gate; requires Docker
+check-production: check test-production test-replicas test-docker ## Full local release gate; requires Docker

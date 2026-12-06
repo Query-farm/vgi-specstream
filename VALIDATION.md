@@ -2,7 +2,7 @@
 
 Verified on 2026-12-06 on macOS ARM64 and Linux ARM64 (Docker). The supported stock
 DuckDB target is **2.0.1**, with signed VGI extension `9773130dde` from `query_farm`.
-The validated runtime profile is a single worker process. Remote deployments require
+Validated profiles include one worker and two workers behind a round-robin proxy. Remote deployments require
 a TLS reverse proxy. Tests exercised HTTP on private loopback networks; a public TLS
 deployment has not been provisioned.
 
@@ -14,8 +14,7 @@ deployment has not been provisioned.
 - Initialized once with `make init NAME=specstream`; upstream remote removed.
 - Dependencies: `@query-farm/vgi` 0.52.1, `@query-farm/vgi-rpc` 0.30.1,
   `@query-farm/apache-arrow` 21.1.1, TypeScript 5.9.3.
-- Starter SDK constraints and lockfile retained. Source is in the private
-  `Query-farm/vgi-specstream` GitHub repository; no release or service deployment created.
+- Starter SDK constraints and lockfile retained. Private GitHub remote: `Query-farm/vgi-specstream`; no release or service deployment created.
 
 ## Release gates
 
@@ -34,6 +33,7 @@ deployment has not been provisioned.
 | `bun audit --json` | No advisories reported (`{}`); not a guarantee against unknown vulnerabilities |
 | Stock DuckDB credential/security checks | Passed over stdio and authenticated HTTP |
 | Concurrent account isolation | 8 clients × 25 queries = 200 queries, on both macOS and Linux |
+| Two independent HTTP replicas | 200 queries / 8 clients passed; 503 HTTP requests per replica, separate SQLite, shared signing key, no affinity |
 | Slow HTTP response | 11-second upstream response succeeded on both platforms |
 | Active-request SIGTERM drain | Active 11-second query finished; local worker then exited with status 0 |
 | Linux container | Stock Linux DuckDB 2.0.1 queried all four functions successfully |
@@ -60,8 +60,11 @@ Docker checks use the actual production image, not a substitute development serv
 L2 executes only the `ORDER BY rank LIMIT 0` example: it binds the schema without API
 calls. L3 agent simulation has not been run. Windows and Linux AMD64 are configured in
 CI/release workflows but were not executed on this ARM64 workstation. Remote GitHub
-Actions and Orchard hosting have not been exercised. Multiple replicas require shared
-SDK storage or suitable routing; container-local SQLite is not a distributed backend.
+Actions and Orchard hosting have not been exercised. Two local replicas were verified on macOS with separate SQLite files and the same signing
+key. The current functions keep no application state in `BoundStorage`; their continuation
+state travels in signed cursors. Future uses of shared function state or blob externalization
+require a backend accessible to every replica. A hosted multi-machine deployment remains
+a separate operational check.
 
 ## Live SpecStream verification
 
@@ -85,6 +88,7 @@ These elapsed times measure individual smoke runs, not total implementation time
 
 ```sh
 make check-production             # offline, includes the Linux container test
+make test-replicas                # two workers, 200 queries, no session affinity
 make lint-explain LINT_ARGS=''     # no-charge L2 metadata check
 bun audit --json
 

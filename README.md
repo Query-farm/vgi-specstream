@@ -184,6 +184,7 @@ argument. The normal default is `https://api.specstream.ai`.
 make check-production # complete local release gate, including Linux Docker; requires Docker
 make check          # formatting, strict TypeScript, unit tests, 3 SQL transports, metadata, stock DuckDB
 make test-production # authenticated HTTP, isolated credentials, concurrent clients, slow calls, shutdown
+make test-replicas   # two workers, separate SQLite files, shared signing key, no session affinity
 make test-docker    # actual Linux DuckDB against the production image, using offline fixtures
 make test-duckdb    # stock DuckDB 2.0.1 + signed VGI from query_farm, offline API fixture
 make test-live      # 4 production API calls; prompts for a key if the environment lacks one
@@ -275,14 +276,22 @@ account rate limiter is implemented. Monitor API credit and rate-limit responses
 `HEAD /health` supports liveness checks without API calls. Health indicates that the
 worker serves requests, not that an upstream key has credit. SIGTERM stops accepting
 connections and allows active requests to finish, with a 250-second maximum grace
-period. Use a matching orchestrator stop timeout. Restarting loses in-flight transient
-state: reconnect and reattach; do not automatically replay ambiguous charged failures.
+period. Use a matching orchestrator stop timeout. Restarting can interrupt an active upstream request. Keep signing keys stable and
+do not automatically replay an ambiguous charged failure.
 Rotate worker access tokens by updating deployment secrets and reconnecting clients.
 Changing the signing key invalidates existing sealed VGI state and requires reattachment.
 
-The verified deployment is a single worker process. Horizontal replicas need a shared
-VGI storage backend and matching signing keys, or routing that preserves attachment
-state; the default container-local SQLite database does not provide cross-replica state.
+Two independent worker processes are also verified behind a round-robin proxy with
+no session affinity. They share `VGI_SIGNING_KEY` and transport authentication configuration,
+while each keeps its own SQLite file. These four functions make one API request and finish;
+their continuation state travels in VGI's signed cursor. They do not persist application
+state through the SDK-provided `BoundStorage`, so a shared database is not required for
+this implementation. Request limits remain per process.
+
+If future functions store cross-worker state through `BoundStorage`, configure its shared
+backend (for example the SDK's Cloudflare Durable Object backend). Likewise, any configured
+blob externalization must be accessible to every replica. `BoundStorage` scopes state to an
+execution; its backend determines whether different worker processes can access that state.
 Orchard hosted mode delegates authentication to the SDK (`VGI_ORCHARD_HOSTED=1`);
 use its required platform configuration and omit `SPECSTREAM_WORKER_TOKEN`. An actual
 Orchard deployment is a separate deployment check. Nothing is published by local tests.

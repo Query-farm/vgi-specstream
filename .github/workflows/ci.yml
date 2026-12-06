@@ -97,7 +97,7 @@ jobs:
         with:
           bun-version: "1.3.14"
       - uses: astral-sh/setup-uv@v6
-      - run: make test-duckdb test-production
+      - run: make test-duckdb test-production test-replicas
 
   metadata:
     name: Metadata quality (vgi-lint)

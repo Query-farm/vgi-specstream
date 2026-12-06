@@ -5,6 +5,7 @@ Starts only offline fixtures. --location checks an already-running worker (e.g. 
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import http.client
 import json
 import os
 from pathlib import Path
@@ -16,9 +17,10 @@ import sys
 import tempfile
 import threading
 import time
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from urllib.parse import urlparse
 
 import duckdb
 
@@ -137,6 +139,50 @@ def start_worker(env, log):
     return process, 'http://127.0.0.1:' + line.split(':')[1]
 
 
+def round_robin_proxy(locations):
+    """Route every HTTP request independently, without session affinity or shared SQLite."""
+    targets = [urlparse(location) for location in locations]
+    counts = [0] * len(targets)
+    lock = threading.Lock()
+
+    class Proxy(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
+        def log_message(self, *_args):
+            pass
+
+        def forward(self):
+            with lock:
+                index = sum(counts) % len(targets)
+                counts[index] += 1
+            target = targets[index]
+            body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+            hop = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+                   'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length'}
+            headers = {key: value for key, value in self.headers.items() if key.lower() not in hop}
+            upstream = http.client.HTTPConnection(target.hostname, target.port, timeout=65)
+            try:
+                upstream.request(self.command, self.path, body=body, headers=headers)
+                response = upstream.getresponse()
+                data = response.read()
+                self.send_response(response.status)
+                for key, value in response.getheaders():
+                    if key.lower() not in hop:
+                        self.send_header(key, value)
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                if self.command != 'HEAD':
+                    self.wfile.write(data)
+            finally:
+                upstream.close()
+
+        do_GET = do_HEAD = do_POST = forward
+
+    proxy = ThreadingHTTPServer(('127.0.0.1', 0), Proxy)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    return proxy, f'http://127.0.0.1:{proxy.server_port}', counts
+
+
 def shutdown_check(worker, location, repository, token, fixture):
     def slow_query():
         with connection(repository) as con:
@@ -162,10 +208,15 @@ def main():
     parser.add_argument('--location')
     parser.add_argument('--clients', type=int, default=8)
     parser.add_argument('--iterations', type=int, default=25)
+    parser.add_argument('--replicas', type=int, choices=[1, 2], default=1)
     args = parser.parse_args()
     if not 1 <= args.clients <= 32 or not 1 <= args.iterations <= 1000:
         parser.error('clients must be 1..32 and iterations 1..1000')
-    fixture = worker = None
+    if args.location and args.replicas != 1:
+        parser.error('--replicas starts local workers; it cannot be combined with --location')
+    fixture = worker = proxy = None
+    workers = []
+    routed_requests = []
     token = os.environ.get('SPECSTREAM_WORKER_TOKEN') if args.location else secrets.token_hex(32)
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix='specstream-production-') as directory:
@@ -188,7 +239,16 @@ def main():
                     os.environ['SPECSTREAM_API_BASE_URL'] = env['SPECSTREAM_API_BASE_URL']
                     os.environ['SPECSTREAM_API_KEY'] = 'bad-env-token'
                     stdio_checks = credential_checks(str(ROOT / 'bin/vgi-specstream-worker'), directory)
-                    worker, location = start_worker(env, log)
+                    locations = []
+                    for index in range(args.replicas):
+                        replica_env = {**env, 'VGI_WORKER_SQLITE_PATH': str(Path(directory) / f'replica-{index}.sqlite')}
+                        process, address = start_worker(replica_env, log)
+                        workers.append(process)
+                        locations.append(address)
+                    if args.replicas == 1:
+                        worker, location = workers[0], locations[0]
+                    else:
+                        proxy, location, routed_requests = round_robin_proxy(locations)
                 assert location and token
                 assert http_status(location + '/health') == 200
                 assert http_status(location + '/catalog', method='POST') == 401
@@ -201,6 +261,8 @@ def main():
                     assert con.execute("SELECT count(*) FROM slow.main.web_search('slow', num := 1)").fetchone() == (1,)
                 if worker:
                     shutdown_check(worker, location, directory, token, fixture)
+                if proxy:
+                    assert all(count > 0 for count in routed_requests), 'Every replica must receive requests'
                 log.flush()
                 log.seek(0)
                 stderr = log.read()
@@ -210,15 +272,19 @@ def main():
                     'stdio_credential_checks': stdio_checks, 'http_credential_checks': checks,
                     'concurrent_clients': args.clients, 'queries': completed, 'slow_response_seconds': 11,
                     'active_query_drained_on_sigterm': worker is not None,
+                    'replicas': args.replicas, 'requests_per_replica': routed_requests,
                     'elapsed_seconds': round(time.monotonic() - started, 3)}, indent=2))
             finally:
-                if worker:
-                    worker.terminate()
+                if proxy:
+                    proxy.shutdown()
+                    proxy.server_close()
+                for process in workers:
+                    process.terminate()
                     try:
-                        worker.wait(timeout=10)
+                        process.wait(timeout=10)
                     except subprocess.TimeoutExpired:
-                        worker.kill()
-                        worker.wait()
+                        process.kill()
+                        process.wait()
                 if fixture:
                     fixture.shutdown()
                     fixture.server_close()
