@@ -1,17 +1,15 @@
 /**
  * Assemble the functions into the catalog DuckDB attaches.
  *
- * To add a function: write it (see `greet.ts` / `sequence.ts` /
- * `fetch_items.ts`), then add it to `FUNCTIONS` below.
+ * Function implementations live in functions.ts; HTTP and authentication in api.ts.
  */
 
-import type { CatalogDescriptor, VgiFunction } from "@query-farm/vgi";
-import { API_SECRET_TYPE, fetchItems } from "./fetch_items.ts";
-import { greet, greetWithStyle } from "./greet.ts";
+import { type CatalogDescriptor, ReadOnlyCatalogInterface, utf8, type VgiFunction } from "@query-farm/vgi";
+import { API_SECRET_TYPE, credentialOptions } from "./api.ts";
+import { customSearch, extractPages, readPage, webSearch } from "./functions.ts";
 import { CATALOG_COMMENT, CATALOG_NAME, CATALOG_TAGS, SCHEMA_COMMENT, SCHEMA_TAGS, SOURCE_URL } from "./meta.ts";
-import { sequenceTable } from "./sequence.ts";
 
-export const FUNCTIONS: VgiFunction[] = [greet, greetWithStyle, sequenceTable, fetchItems];
+export const FUNCTIONS: VgiFunction[] = [webSearch, customSearch, readPage, extractPages];
 
 interface Example {
   description: string;
@@ -47,6 +45,21 @@ export const CATALOG: CatalogDescriptor = {
   sourceUrl: SOURCE_URL,
   tags: CATALOG_TAGS,
   secretTypes: [API_SECRET_TYPE],
+  attachOptions: [
+    {
+      name: "api_key",
+      type: utf8(),
+      secret: true,
+      description:
+        "SpecStream API key for this attachment; encrypted by VGI and redacted in discovery. Overrides default secrets and environment.",
+    },
+    {
+      name: "secret_name",
+      type: utf8(),
+      description:
+        "Choose a DuckDB secret of TYPE specstream by name. Mutually exclusive with API_KEY; missing named secrets never fall back.",
+    },
+  ],
   schemas: [
     {
       path: ["main"],
@@ -56,3 +69,13 @@ export const CATALOG: CatalogDescriptor = {
     },
   ],
 };
+
+/** Validate options without keeping credentials in mutable catalog state. */
+export class SpecStreamCatalog extends ReadOnlyCatalogInterface {
+  override attach(
+    ...args: Parameters<ReadOnlyCatalogInterface["attach"]>
+  ): ReturnType<ReadOnlyCatalogInterface["attach"]> {
+    credentialOptions(args[1] ?? {});
+    return super.attach(...args);
+  }
+}

@@ -1,351 +1,310 @@
-<!-- managed-by: vgi-starters (edit upstream in shared/README.md.tmpl, then run tools/render.py) -->
-<p align="center">
-  <a href="https://query.farm">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://query.farm/media-kit/logo/wordmark-dark.svg">
-      <img src="https://query.farm/media-kit/logo/wordmark-light.svg" alt="Query.Farm" width="300">
-    </picture>
-  </a>
-</p>
+# SpecStream VGI worker
 
-<h1 align="center">VGI Starter Worker — TypeScript</h1>
+Search the live web and read web pages from DuckDB using [SpecStream](https://specstream.ai/).
+Written in TypeScript, with Arrow batches carried by [VGI](https://query.farm/vgi/).
 
-<p align="center">
-  <a href="https://github.com/Query-farm/vgi-starter-typescript/actions/workflows/ci.yml"><img src="https://github.com/Query-farm/vgi-starter-typescript/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/Query-farm/vgi-starter-typescript/releases/latest"><img src="https://img.shields.io/github/v/release/Query-farm/vgi-starter-typescript?sort=semver&color=45632F" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Query-farm/vgi-starter-typescript" alt="License"></a>
-  <a href="https://query.farm/vgi/"><img src="https://query.farm/media-kit/shields/vgi-worker.svg" alt="vgi worker: query.farm" height="20"></a>
-</p>
+| SQL table function | Purpose |
+| --- | --- |
+| `web_search(query, num := 10, page := 1, speed := 'fast', passages := false)` | One page of ranked search sources, snippets and optional answers |
+| `custom_search(query, num := 10, start_index := 1)` | One page of Google Custom Search compatible results |
+| `read(url, output_format := 'markdown')` | Extract a single page or document |
+| `extract_pages(urls, output_format := 'markdown')` | Extract up to twenty URLs in one request |
 
-<p align="center"><b>vgi-starter-typescript</b> · a <a href="https://query.farm/vgi/">VGI</a> worker for DuckDB, written in TypeScript, by <a href="https://query.farm">Query.Farm</a></p>
+## Run locally
 
-[VGI](https://query.farm/vgi) lets DuckDB call functions that live in a separate
-process: your code, in any language, exposed as ordinary SQL. This worker adds
-three example functions that you rename and replace with your own:
+Requires Bun 1.3.14 and DuckDB 2.0.1 with the VGI extension. Development checks also require `uv`, Python and `make`.
 
-| Function | Kind | Shows you how to |
-|---|---|---|
-| `greet(name)` / `greet(name, style)` | scalar | vectorize over a column, overload, constrain a constant |
-| `sequence_table(count, step := 1)` | table | stream rows in batches, take named arguments |
-| `fetch_items(base_url, page_size := 100)` | table | page through a REST API, retry, read a secret |
-
-<p align="center">
-  <a href="https://query.farm/products/orchard/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://query.farm/media-kit/products/orchard/orchard-banner-dark.png">
-      <img src="https://query.farm/media-kit/products/orchard/orchard-banner-light.png" alt="Documentation and hosting on Orchard: every function and table with runnable examples; run it yourself or let Query.Farm host it" width="640">
-    </picture>
-  </a>
-</p>
-
-<!-- template-only:start -->
-## Use this template
-
-This repository is a **template**. Click **Use this template** on GitHub, or:
-
-```bash
-gh repo create my-org/weather-worker --template Query-farm/vgi-starter-typescript --private --clone
-cd weather-worker
-make init NAME=weather     # renames catalog, package, binary, env vars; removes this section
-make check                 # lint + tests over every transport + metadata score
-```
-
-Prefer to work with an AI coding agent? `make init` first, then hand it
-[AGENTS.md](AGENTS.md). See [Using with coding agents](#using-with-coding-agents).
-
-Starters exist for [Python](https://github.com/Query-farm/vgi-starter-python),
-[TypeScript](https://github.com/Query-farm/vgi-starter-typescript),
-[Go](https://github.com/Query-farm/vgi-starter-go),
-[Rust](https://github.com/Query-farm/vgi-starter-rust),
-[Java](https://github.com/Query-farm/vgi-starter-java) and
-[C#](https://github.com/Query-farm/vgi-starter-csharp). They are generated from
-[Query-farm/vgi-starters](https://github.com/Query-farm/vgi-starters); send
-changes there.
-<!-- template-only:end -->
-
-## Quick start
-
-**Prerequisites:** [Bun](https://bun.sh) 1.3+ and [uv](https://docs.astral.sh/uv/) (it runs the SQL
-test runner and the metadata checker).
-
-```bash
+```sh
 make build
+export SPECSTREAM_API_KEY='your-key'
 ```
 
-Then open DuckDB 2.0 or [Haybarn](https://query.farm/products/haybarn) and attach the
-worker. `LOCATION` is the command DuckDB runs to start it; use an absolute path,
-because a relative one resolves against DuckDB's working directory.
-
-**DuckDB 2.0:**
+Start DuckDB from that environment, then run:
 
 ```sql
 SET allow_extension_repositories = 'allowed';
-CREATE EXTENSION REPOSITORY IF NOT EXISTS query_farm WITH PREFIX 'https://duckdb-extensions.query.farm';
+CREATE EXTENSION REPOSITORY IF NOT EXISTS query_farm
+    WITH PREFIX 'https://duckdb-extensions.query.farm';
 INSTALL vgi FROM query_farm;
 LOAD vgi FROM query_farm;
-ATTACH 'starter' (TYPE vgi, LOCATION '/abs/path/to/vgi-starter-typescript/bin/vgi-starter-worker');
+
+ATTACH 'specstream' (TYPE vgi,
+    LOCATION '/absolute/path/to/vgi-specstream/bin/vgi-specstream-worker');
+
+SELECT rank, title, url
+FROM specstream.main.web_search('DuckDB SQL', num := 3)
+ORDER BY rank;
+
+SELECT title, text
+FROM specstream.main.read('https://example.com/')
+WHERE status = 'ok';
 ```
 
-**Haybarn 2.0.1 or newer** (`uvx haybarn-cli`; Haybarn 2.0.0 loads an older `vgi` extension that
-can't attach this worker):
+Change `LOCATION` to your absolute checkout path. The launcher resolves its own directory;
+DuckDB can start it from any working directory. `make package` builds a standalone
+`dist/vgi-specstream-worker` for the current host, which works without Bun or `node_modules`.
+Use its absolute path as `LOCATION` instead.
+
+## API credentials
+
+Both DuckDB secrets and per-attachment API keys are supported. To use a session secret,
+attach first (which registers the `specstream` secret type), then create the secret:
 
 ```sql
-INSTALL vgi FROM community;
-LOAD vgi;
-ATTACH 'starter' (TYPE vgi, LOCATION '/abs/path/to/vgi-starter-typescript/bin/vgi-starter-worker');
+CREATE SECRET specstream_credentials (TYPE specstream, API_KEY 'your-key');
 ```
 
-Now call the functions:
+To provide the key directly for one attachment:
 
 ```sql
-SELECT starter.main.greet('Ada');                         -- Hi, Ada!
-SELECT starter.main.greet('Ada', 'formal');               -- Good day, Ada.
-SELECT * FROM starter.main.sequence_table(5, step := 2) ORDER BY n;
+ATTACH 'specstream' AS research (TYPE vgi,
+    LOCATION '/absolute/path/to/vgi-specstream/bin/vgi-specstream-worker',
+    API_KEY 'your-key');
+SELECT rank, title, url FROM research.main.web_search('DuckDB SQL', num := 3);
 ```
 
-`fetch_items` pages through a REST API. Try it against the public demo API (25 fixed items):
+To choose among multiple secrets, use `SECRET_NAME 'specstream_credentials'` in place
+of `API_KEY`. The selected secret must exist when a query executes; it can be created
+after the first attachment registers the secret type.
+
+Credential priority is explicit `API_KEY` or `SECRET_NAME`, then a resolved DuckDB
+`specstream` secret, then `SPECSTREAM_API_KEY` in the worker environment. `API_KEY` and
+`SECRET_NAME` are mutually exclusive. Invalid explicit credentials and missing named
+secrets fail without falling back to another account. Each query resolves its own
+credentials; attachments and concurrent clients never change a global active account.
+
+VGI encrypts secret attachment options and redacts them in catalog discovery. Keys
+never enter custom function state, API URLs, or worker diagnostics. SQL statements
+containing keys still require the usual care with client query history and logs; use
+your secret manager to supply credentials. The launcher disables automatic `.env` loading.
+
+## Search
 
 ```sql
-SELECT category, count(*) AS items, round(avg(price), 2) AS avg_price
-FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1')
-GROUP BY category ORDER BY category;
+-- Materialize results to reuse them without another API request.
+CREATE TEMP TABLE sources AS
+SELECT * FROM specstream.main.web_search('site:duckdb.org Apache Arrow', num := 10);
+
+SELECT rank, title, url, snippet, next_page FROM sources ORDER BY rank;
+
+-- Request a known next page explicitly; no automatic pagination.
+SELECT rank, title, url
+FROM specstream.main.web_search('site:duckdb.org Apache Arrow', num := 10, page := 2)
+ORDER BY rank;
+
+-- Higher-priced default tier supports answers and passages.
+SELECT title, url, excerpt, answer_json, source_json
+FROM specstream.main.web_search('What is DuckDB?', speed := 'default', passages := true)
+ORDER BY rank;
+
+SELECT rank, title, link, next_start
+FROM specstream.main.custom_search('DuckDB SQL', num := 3)
+ORDER BY rank;
 ```
 
-If an older cached extension misbehaves, refresh it with `FORCE INSTALL vgi FROM query_farm;`
-(DuckDB) or `FORCE INSTALL vgi FROM community;` (Haybarn).
+Native search accepts `num` from 1–100, `page` from 1–10, and `speed` of `fast` or
+`default`. `passages := true` requires `speed := 'default'`. Query text must be nonblank
+and at most 2,000 characters. Search operators such as `site:` pass through unchanged.
+The Google-compatible function accepts `num` from 1–10 and `start_index` from 1–100.
+`next_page` and `next_start` are provider cursors, or NULL at the end. This connector
+never follows them automatically. Results are not cached.
 
-## Using it in a pipeline
+Native output includes `rank`, `url`, `title`, `snippet`, `site`, `published`,
+`read_at`, `cited`, `excerpt`, `next_page`, `answer_json`, and `source_json`.
+Google-compatible output includes `rank`, `title`, `link`, `display_link`, `snippet`,
+`next_start`, and `item_json`. JSON columns preserve optional provider fields such as
+highlights, pagemap and image metadata. Dates remain strings because provider precision varies.
+An empty search returns zero rows, including when the Google response omits `items`.
 
-Worker functions compose with everything else in DuckDB:
+## Read pages in batches
 
 ```sql
--- Materialize an API into a local table.
-CREATE TABLE items AS SELECT * FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1');
+SELECT url, status, title, text
+FROM specstream.main.extract_pages(
+    ['https://example.com/', 'https://duckdb.org/'],
+    output_format := 'text'
+)
+ORDER BY url;
 
--- Join it with local files.
-SELECT i.name, i.price, s.units
-FROM items i JOIN 'sales.parquet' s ON s.item_id = i.id;
-
--- Call a scalar per row of another table.
-SELECT customer, starter.main.greet(customer, 'formal') FROM read_csv('customers.csv');
+SELECT title, text
+FROM specstream.main.read('https://example.com/', output_format := 'html')
+WHERE status = 'ok';
 ```
 
-## Project layout
+`output_format` accepts `markdown`, `text`, or `html`. The `text` column contains
+content in that format. A batch must contain 1–20 HTTP(S) URLs; duplicate URLs are read
+once in first-occurrence order. URLs containing embedded credentials are rejected.
+For larger collections, split URLs into groups of twenty. The batch API uses one HTTP
+request, not a request per row. `extract_pages` avoids the reserved SQL keyword `EXTRACT`.
 
-```
-src/
-  worker.ts        # entry point: serves the catalog over stdio, --unix or --http
-  catalog.ts       # assembles the catalog; add new functions to FUNCTIONS
-  meta.ts          # catalog/schema metadata + helpers (objectTags, column)
-  greet.ts         # scalar example (overloads, const param with choices)
-  sequence.ts      # table function example (named args, streaming state)
-  fetch_items.ts   # REST API table function (pagination, retries, secrets)
-  cli.ts           # flag parsing: stdio / --unix / --http (PORT:<n>, /health)
-  log.ts           # stderr logger
-bin/               # vgi-starter-worker (what DuckDB launches) and run-recipe
-tests/             # bun unit tests (worker subprocess + mock API)
-test/sql/          # sqllogictest files run through DuckDB
-test/mock_api/     # offline mock of the REST API used by tests
-examples/          # recipes: pushdown, caching, catalog tables, aggregates, COPY …
-ci/                # integration harness used by `make test-sql` and CI
-scripts/           # vgi_template.py (init / template-diff)
-vgi-agent-tests.yaml  # private graders for the agent test tasks
-```
+Extraction output includes `url`, `status`, `title`, `text`, `text_truncated`,
+`published`, `read_from`, `captured_at`, `reason`, and `result_json`. Failed reads remain
+rows with statuses such as `blocked`, `not_found`, `empty`, `unsupported`, `invalid_url`,
+or `failed`. Inspect `reason` and filter `status = 'ok'` for usable content.
 
-## Adding a function
+All functions return `request_id`, `took_ms`, and `price_usd` when supplied by the API.
+These describe the **whole HTTP request** and repeat on every result row. Do not sum
+`price_usd` across rows. Empty searches have no result row on which to return request metadata.
+Each invocation can spend credit; SQL `LIMIT` does not change `num` or reduce a batch's request.
 
-1. Create `src/<name>.ts`. Copy the closest example: `greet.ts` for a scalar,
-   `sequence.ts` for a generator, `fetch_items.ts` for an API.
-2. Declare arguments: `params` + `argDocs` (scalars), or the ordered `parameters`
-   list when a constant needs `choices`/`ge`/`le`. Table functions use `args`,
-   `argDocs` and `argConstraints`; an argument listed in `argDefaults` becomes a
-   named argument (`step := 2`), the others are positional.
-3. Give it `description`, `tags: objectTags(...)` (from `src/meta.ts`) and
-   `examples`.
-4. Add it to `FUNCTIONS` in `src/catalog.ts`.
+## API contract and errors
 
-**Which kind of function?**
+Checked against the [OpenAPI contract](https://specstream.ai/openapi.yaml) and current
+[search](https://specstream.ai/docs/search-api), [extraction](https://specstream.ai/docs/extract-api),
+and [Google compatibility](https://specstream.ai/migrate/google-custom-search) documentation.
 
-| You want to… | Use |
-|---|---|
-| compute one value per input row | a **scalar** function |
-| return a set of rows from arguments (an API, a file, a generator) | a **table** function |
-| transform or aggregate the rows of a query | a **table in-out** function or an **aggregate** |
-| expose a fixed dataset by name (`SELECT * FROM starter.main.t`) | a **catalog table** |
-| write data out to a file or service | `COPY … TO` with a copy function |
-| accept `INSERT` / `UPDATE` / `DELETE` | a catalog table with insert/update/delete functions |
+- Search uses `POST /v1/web-search` with **`q`**, `num`, `page`, `speed`, and `passages`.
+- Both page-reading functions use **`POST /v1/extract`** with `urls` and `format`.
+- Google-compatible search uses `GET /customsearch/v1` with `q`, `num`, and `start`.
+- Every route uses `Authorization: Bearer`; the Google-compatible API supports this as an alternative to `key=`.
 
-The [examples/](examples/) folder has a recipe for most of these. Writable tables have no
-recipe:
+The original partner email mentioned a `query` search field and `/v1/read`; current
+published contracts use `q` and `/v1/extract`. No automatic endpoint fallback or
+unrequested Deep Search execution is performed.
 
-A writable table is a `TableDescriptor` that names a table in-out function per operation in
-`insertFunction`, `updateFunction` and `deleteFunction`, with the richest result each one
-produces in `writeResultModes`. `writeOptions`, `writeResultSchema`, `writeResultBatch` and
-`rowIdField` (all exported by `@query-farm/vgi`) read DuckDB's `write_options` argument and
-build the result. UPDATE and DELETE need the table's scan `function` to emit `rowIdField()` and
-support projection pushdown. Transactions: return `supports_transactions` from the catalog's
-attach and override `transactionBegin` / `transactionCommit` / `transactionRollback`.
-Since VGI protocol 3.3 a table's scan and write functions are table-only: hidden from
-`duckdb_functions()` and not callable from SQL. Set `exposeScan: true` on the table to keep the
-scan callable as an ordinary table function too (write functions never are).
-[`examples/simple-writable-worker.ts`](https://github.com/Query-farm/vgi-typescript/blob/main/examples/simple-writable-worker.ts)
-and `examples/writable-tx-worker.ts` in vgi-typescript are complete workers.
+NULL arguments and invalid inputs fail before making an API request. Optional response
+fields become SQL NULL. Malformed responses and API-level failures raise SQL errors.
+Authentication, billing and permission failures include HTTP status codes, without
+reflecting provider response bodies, request text or credentials into diagnostics.
 
-## Secrets and configuration
+Each logical request has a 60-second deadline covering connection, response body and retries. HTTP 429 and 5xx responses receive at most two
+retries with the same `Idempotency-Key`, honoring Retry-After seconds or HTTP dates.
+If Retry-After exceeds thirty seconds or the remaining deadline, the error is returned instead of retrying early.
+Ambiguous network failures/timeouts are not retried: the provider might already have
+charged the request. HTTP 409 indicates an already-charged idempotency key and is
+reported as an error. Redirects are not followed.
 
-`fetch_items` shows the recommended pattern. A bearer token comes from a DuckDB secret
-when one exists, and from an environment variable otherwise:
+For an operator-controlled test service, set `SPECSTREAM_API_BASE_URL` to an HTTPS
+origin or a loopback HTTP origin. This is a worker environment setting, not a SQL
+argument. The normal default is `https://api.specstream.ai`.
 
-```sql
-CREATE SECRET (TYPE starter_api, TOKEN 'your-token');      -- per session, never logged
+## Verify
+
+```sh
+make check-production # complete local release gate, including Linux Docker; requires Docker
+make check          # formatting, strict TypeScript, unit tests, 3 SQL transports, metadata, stock DuckDB
+make test-production # authenticated HTTP, isolated credentials, concurrent clients, slow calls, shutdown
+make test-docker    # actual Linux DuckDB against the production image, using offline fixtures
+make test-duckdb    # stock DuckDB 2.0.1 + signed VGI from query_farm, offline API fixture
+make test-live      # 4 production API calls; prompts for a key if the environment lacks one
+make package       # optional standalone binary; Bun can run the TypeScript directly
+uv run --with duckdb==2.0.1 python ci/verify-duckdb.py --worker /absolute/path/to/binary
 ```
 
-```bash
-STARTER_API_TOKEN=your-token make run-http                # for servers and containers
+`make check` uses Haybarn 2.0.1rc3's SQLLogicTest runner over stdio, `launch:` Unix sockets,
+and HTTP. The separate `make test-duckdb` uses stock DuckDB 2.0.1. Both use offline fixtures;
+the fixture deliberately returns a rate limit once per logical request in SQL tests.
+The required gates preserve the starter's additional recipe tests.
+
+`vgi-worker.json` holds fourteen portable SQL assertions. To also run the VGI skill's
+bundled verifier with the same managed fixture:
+
+```sh
+uv run --with duckdb==2.0.1 python ci/verify-duckdb.py \
+  --skill-verifier /absolute/path/to/vgi-worker/scripts/verify_worker.py
 ```
 
-Try it: the demo API's `/v1/auth` endpoint needs the published token `demo-token`.
+Metadata examples that call the API are descriptive, not executed by default. A catalog
+example binds the search schema with `LIMIT 0` without credentials or charges. Optional L3 agent checks in
+`vgi-agent-tests.yaml` call production and require a key. SQL tests cover list arguments
+because the pinned TypeScript SDK client's generic argument serializer does not encode
+JavaScript arrays as Arrow lists; DuckDB's SQL list binding does.
 
-```sql
-SELECT count(*) FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1/auth');   -- fails: HTTP 401
-CREATE SECRET (TYPE starter_api, TOKEN 'demo-token');
-SELECT count(*) FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1/auth');   -- 25
-```
+See [VALIDATION.md](VALIDATION.md) for the recorded engines, dependencies and results.
 
-Never bake credentials into the image or the source. If a function can't run without
-real credentials, its examples can't execute in CI either. Set `execute: false` on the
-metadata check for that worker (see `.github/workflows/ci.yml`), and add
-`LINT_ARGS ?= --no-execute` to the Makefile so local runs match.
+## HTTP and distribution
 
-## Testing
-
-```bash
-make test-unit                 # fast TypeScript unit tests
-make test-sql                  # test/sql/*.test through DuckDB (stdio)
-make test-sql TRANSPORT=http   # …over HTTP (also: launch)
-make check                     # everything CI runs
-```
-
-`test/sql/*.test` files are [sqllogictest](https://duckdb.org/docs/stable/dev/sqllogictest/intro)
-scripts. `ci/run-integration.sh` runs them against your worker and fails on any
-unexpected skip, so a broken transport can't hide behind a green run.
-`fetch_items` is tested against `test/mock_api/server.py` so tests are fast and
-offline.
-
-**Testing against real data:** put live tests in their own `.test` file that starts with
-`require-env STARTER_LIVE`. They run only when that variable is set. Add the skip reason
-to `EXPECTED_SKIP_REASONS` in CI.
-
-## Metadata and the quality score
-
-DuckDB, agents and documentation tools discover your functions through their metadata:
-titles, descriptions, argument docs, examples and keywords.
-[vgi-lint](https://github.com/Query-farm/vgi-lint-check) checks it, and CI runs it on
-every push. Its settings live in `vgi-lint.toml`, which `make lint-explain`,
-`vgi-lint lint`, and CI all read. This template scores 100/100 with no findings.
-
-```bash
-make lint-explain                              # findings, each with its fix
-make lint-explain LINT_ARGS="--format agent"   # the same, grouped for coding agents
-make lint-ai                                   # optional: an agent must solve vgi-agent-tests.yaml
-```
-
-Each report also states an **assurance level**: how much was actually verified.
-
-| Level | Reached when | Here |
-|---|---|---|
-| L1 structural | the static metadata is clean | workers that need real credentials (`execute: false` in CI) |
-| L2 behavioural | the examples also run and return what they claim | **the CI gate** |
-| L3 semantic | an agent solves the worker's own test tasks, and the docs are reviewed | `make lint-ai`, before publishing |
-
-- **How strict.** Your copy fails on warnings (`fail_on = "warning"` in `vgi-lint.toml`).
-  Raise it to `"info"` before you publish the worker for others.
-- **The linter isn't pinned.** It tracks the current quality bar, so a new rule can flag
-  metadata that passed yesterday. Fix it, or waive the finding.
-- **Waivers.** If a finding is genuinely wrong for your worker, waive it in
-  `vgi-lint.toml` with a `kind` and a `reason`.
-- **Existing workers.** If you're adding this gate to a worker that already has
-  findings, record them with `vgi-lint lint --baseline vgi-lint-baseline --update-baseline`
-  and set `baseline` in `vgi-lint.toml`. After that, only new findings fail.
-
-Metadata lives in `src/meta.ts` and the `tags`/`examples` of each function.
-
-## Logging and debugging
-
-stdout carries the Arrow protocol, so **never print to stdout**. Log to stderr instead.
-Use `log` from `src/log.ts` (it writes to stderr); `--debug` or `--log-level debug` turns it up and also enables the SDK's own tracing (`VGI_DEBUG`).
-
-- Under DuckDB (stdio/launch), worker stderr shows up in DuckDB's error messages and
-  terminal.
-- In Docker it goes to `docker logs`.
-- `make debug` runs one query against the worker with debug logging on.
-
-## Deploying
-
-The same binary serves stdio (DuckDB starts it locally) or HTTP (you host it):
-
-```bash
-docker build -t weather-worker .
-docker run -p 8000:8000 -e STARTER_API_TOKEN=... weather-worker   # health: HEAD /health
+```sh
+make run-http
+# or: bin/vgi-specstream-worker --http --host 127.0.0.1 --port 8000
 ```
 
 ```sql
-ATTACH 'starter' (TYPE vgi, LOCATION 'https://workers.example.com/starter');
+ATTACH 'specstream' (TYPE vgi, LOCATION 'http://127.0.0.1:8000');
+CREATE SECRET specstream_credentials (TYPE specstream, API_KEY 'your-key');
 ```
 
-`docker run -i weather-worker stdio` serves stdio instead, for DuckDB on the same host.
+For a shared deployment, the worker refuses a non-loopback listener without transport
+authentication and a stable signing key. These are **separate from the SpecStream API key**:
 
-The image also runs in Query.Farm Orchard's hosted mode. Orchard starts it with
-`VGI_ORCHARD_HOSTED=1` (plus `VGI_JWT_ISSUER`, `VGI_JWT_AUDIENCE`, `VGI_JWT_JWKS_URI` and
-`VGI_SIGNING_KEY`); the worker then verifies an Orchard Pass on every request and refuses
-stdio. The default command (HTTP on `$PORT`) is what hosted mode runs, and the health check
-uses `HEAD /health`, the one request that needs no Pass.
+```sh
+# Generate once, store securely, and inject these variables from your deployment secrets.
+export SPECSTREAM_WORKER_TOKEN="$(openssl rand -hex 32)"
+export VGI_SIGNING_KEY="$(openssl rand -hex 32)"
+docker build -t vgi-specstream:0.1.0 .
+docker run -d --name specstream --restart unless-stopped \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 \
+  --stop-timeout 250 -p 127.0.0.1:8000:8000 \
+  -e SPECSTREAM_WORKER_TOKEN -e VGI_SIGNING_KEY vgi-specstream:0.1.0
+```
 
-Put hosted workers behind TLS and authentication. See
-[authentication](https://query.farm/vgi/authentication) for bearer tokens and JWTs, and
-[distributing a worker](https://query.farm/vgi/distributing-a-worker) for packaging.
-Pass secrets with `-e` or your platform's secret manager.
+Put a TLS reverse proxy in front of this loopback listener for remote access. Allow
+at least 255 seconds for upstream HTTP responses if using the maximum API deadline.
+The image runs TypeScript with pinned Bun 1.3.14 under UID 1000 and keeps SDK transient
+SQLite state under `/tmp`. A standalone compiled binary is optional.
 
-## Releasing
+```sql
+ATTACH 'specstream' (TYPE vgi,
+    LOCATION 'https://your-worker.example',
+    BEARER_TOKEN 'your-worker-access-token',
+    API_KEY 'your-specstream-api-key');
+-- Or omit API_KEY and create a TYPE specstream secret after attaching.
+```
 
-Push a tag like `v0.1.0`. The release workflow compiles the worker with `bun build --compile` into a standalone executable for Linux (x86-64, arm64), macOS (arm64) and Windows (x86-64), and attaches the archives to the GitHub release. Users download one file and point `LOCATION` at it, with no Bun or `node_modules` on the host. Every artifact is signed with cosign and
-carries SLSA build provenance. `ci/check-version.sh` makes sure the tag matches the
-version in `package.json`.
+`BEARER_TOKEN` authenticates DuckDB to the worker; `API_KEY` authenticates the worker
+to SpecStream. See [VGI authentication](https://query.farm/vgi/authentication/).
+For a service intentionally sharing one SpecStream account, inject `SPECSTREAM_API_KEY`
+on the worker. Every authorized caller can then use that account's credit.
 
-## Using with coding agents
+| Worker environment | Default / requirement |
+| --- | --- |
+| `SPECSTREAM_WORKER_TOKEN` | Required outside loopback; 32–4096 non-whitespace ASCII characters; generate a random value |
+| `VGI_SIGNING_KEY` | Required for authenticated/shared HTTP; 64 hex characters; retain across restarts |
+| `SPECSTREAM_API_KEY` | Optional fallback upstream credential |
+| `SPECSTREAM_TIMEOUT_MS` | 60000; range 100–240000; covers retries and response reading |
+| `SPECSTREAM_MAX_RESPONSE_BYTES` | 16777216 (16 MiB); range 1024–268435456; decoded response cap |
+| `SPECSTREAM_MAX_CONCURRENT_REQUESTS` | 32 per worker process; range 1–256; excess calls fail before reaching SpecStream |
+| `SPECSTREAM_API_BASE_URL` | `https://api.specstream.ai`; operator-controlled HTTPS origin, or loopback HTTP for fixtures |
+| `VGI_WORKER_SQLITE_PATH` | Docker defaults to `/tmp/vgi-specstream.sqlite`; SDK transient state |
 
-[AGENTS.md](AGENTS.md) is written for AI coding agents (Claude Code reads it via
-`CLAUDE.md`; Codex, Cursor and others read it directly). It covers the commands, the
-recipe for adding a function, the metadata checklist and the sharp edges. A good first
-prompt:
+VGI request/upload bodies are capped at 4 MiB. Set response and concurrency caps to
+fit the container's memory budget; limits apply per process. No result cache or global
+account rate limiter is implemented. Monitor API credit and rate-limit responses.
 
-> Read AGENTS.md. Replace `fetch_items` with `forecast(lat DOUBLE, lon DOUBLE)` that calls
-> the Open-Meteo API. Include full metadata, a mock-server test and a `STARTER_LIVE` test.
-> You're done when `make check` passes.
+`HEAD /health` supports liveness checks without API calls. Health indicates that the
+worker serves requests, not that an upstream key has credit. SIGTERM stops accepting
+connections and allows active requests to finish, with a 250-second maximum grace
+period. Use a matching orchestrator stop timeout. Restarting loses in-flight transient
+state: reconnect and reattach; do not automatically replay ambiguous charged failures.
+Rotate worker access tokens by updating deployment secrets and reconnecting clients.
+Changing the signing key invalidates existing sealed VGI state and requires reattachment.
 
-## Keeping up with the template
+The verified deployment is a single worker process. Horizontal replicas need a shared
+VGI storage backend and matching signing keys, or routing that preserves attachment
+state; the default container-local SQLite database does not provide cross-replica state.
+Orchard hosted mode delegates authentication to the SDK (`VGI_ORCHARD_HOSTED=1`);
+use its required platform configuration and omit `SPECSTREAM_WORKER_TOKEN`. An actual
+Orchard deployment is a separate deployment check. Nothing is published by local tests.
 
-`make template-diff` shows what changed upstream (CI, docs, examples) since your copy was
-made. Your copy records its template version in `.vgi-starter.json`.
+CI runs unit, metadata, all-transport SQL, stock DuckDB, and Linux container tests.
+Release workflows gate publication on CI; the Docker publication workflow also tests
+the built image before publishing. All automated checks use dummy fixture credentials.
 
-## Documentation
+## Project and provenance
 
-- [Orchard](https://query.farm/products/orchard/): the directory of published VGI workers, with runnable examples and hosting. Once your worker is listed, link its Orchard page here.
-- [What is VGI?](https://query.farm/vgi) · [Getting started](https://query.farm/vgi/getting-started) · [Building a worker](https://query.farm/vgi/building-a-worker)
-- [TypeScript SDK docs](https://query.farm/vgi/docs/typescript/): [scalar tutorial](https://query.farm/vgi/docs/typescript/tutorial/scalar/), [table tutorial](https://query.farm/vgi/docs/typescript/tutorial/table/)
-- [Distributing a worker](https://query.farm/vgi/distributing-a-worker) · [Choosing a language](https://query.farm/vgi/languages) · [llms.txt](https://query.farm/vgi/llms.txt)
-- SDK source: [@query-farm/vgi](https://github.com/Query-farm/vgi-typescript) · RPC layer: [https://vgi-rpc-typescript.query.farm](https://vgi-rpc-typescript.query.farm)
+`src/api.ts` implements HTTP/authentication; `src/functions.ts` defines the four SQL
+functions and typed schemas. `src/catalog.ts` assembles discovery metadata from
+`src/meta.ts`. `test/mock_api/specstream.py` is the offline HTTP fixture.
 
-<p align="center">
-  <a href="https://query.farm/vgi/"><img src="https://query.farm/media-kit/products/vgi/vgi-logo.png" alt="VGI: Vector Gateway Interface" width="160"></a>
-</p>
+Initialized from [Query-farm/vgi-starter-typescript](https://github.com/Query-farm/vgi-starter-typescript),
+revision `0df9d374915bde9ed9608b9cce1952443a203676` (template 1.4.1).
+Resolved dependencies: `@query-farm/vgi` 0.52.1, `@query-farm/vgi-rpc` 0.30.1,
+and `@query-farm/apache-arrow` 21.1.1. Their starter constraints and lockfile are preserved.
+Run `make template-diff` to review upstream changes before upgrading the SDK.
 
-## Support
+## Support and license
 
-Open an issue on this repository. For VGI itself, see [query.farm](https://query.farm).
-
-## Authorship & license
-
-The starter template is written by [Query.Farm](https://query.farm) and released under
-the [BSD Zero Clause License](LICENSE) (0BSD). Use it for anything, with no attribution
-required. Replace this section with your own license once the code is yours.
+For this connector, use its repository issue tracker once published. For API access
+and responses, contact SpecStream. For VGI, see [Query.Farm](https://query.farm/vgi/).
+Distributed under the [0BSD license](LICENSE).

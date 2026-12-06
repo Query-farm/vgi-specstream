@@ -2,20 +2,22 @@
 # One image, both transports:
 #   (Orchard hosted mode, VGI_ORCHARD_HOSTED=1, runs the HTTP default and refuses stdio.
 #   The health check uses HEAD /health: hosted mode leaves only that open without a Pass.)
-#   docker run -p 8000:8000 IMAGE         -> HTTP on $PORT (default 8000; GET /health)
+#   HTTP requires SPECSTREAM_WORKER_TOKEN + VGI_SIGNING_KEY (see README).
 #   docker run -i IMAGE stdio             -> stdio worker, for DuckDB on the same host
-FROM oven/bun:1.3-slim
+FROM oven/bun:1.3.14-slim
 
 ARG VERSION=0.0.0
 ARG GIT_COMMIT=unknown
-LABEL org.opencontainers.image.title="vgi-starter-worker" \
+LABEL org.opencontainers.image.title="vgi-specstream-worker" \
       org.opencontainers.image.description="A VGI worker for DuckDB" \
-      org.opencontainers.image.source="https://github.com/Query-farm/vgi-starter-typescript" \
+      org.opencontainers.image.source="https://github.com/Query-farm/vgi-specstream" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${GIT_COMMIT}" \
       org.opencontainers.image.licenses="0BSD"
 
-ENV NODE_ENV=production PORT=8000
+# The SDK needs writable transient state even though these functions do not cache results.
+ENV NODE_ENV=production PORT=8000 VGI_WORKER_SQLITE_PATH=/tmp/vgi-specstream.sqlite
+STOPSIGNAL SIGTERM
 WORKDIR /app
 
 COPY package.json bun.lock ./

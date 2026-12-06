@@ -7,7 +7,7 @@
  *   --debug | --log-level LEVEL      log verbosity (stderr)
  *
  * The SDK's `Worker.run()` handles stdio and `--unix`; HTTP is served by the
- * SDK's `serveVgiWorker`, which also answers `GET /health`.
+ * SDK's `createVgiWorkerFetch`, which also answers `GET /health`.
  */
 
 import {
@@ -17,8 +17,9 @@ import {
   ReadOnlyCatalogInterface,
   Worker,
 } from "@query-farm/vgi";
-import { serveVgiWorker } from "@query-farm/vgi/serve";
+import { createVgiWorkerFetch } from "@query-farm/vgi/serve";
 import { log, parseLevel, setLogLevel } from "./log.ts";
+import { httpSecurity } from "./security.ts";
 
 const HELP = `usage: <worker> [--http [--host HOST] [--port PORT]] [--unix PATH] [--debug | --log-level LEVEL]
 
@@ -130,7 +131,8 @@ export function serve(
     return;
   }
 
-  const server = serveVgiWorker({
+  const fetch = createVgiWorkerFetch({
+    ...httpSecurity(args.host),
     name: catalog.name,
     doc: options.doc,
     version: options.version,
@@ -142,8 +144,22 @@ export function serve(
     quiet: true,
     argv: args.rest,
   });
+  // SpecStream extraction can exceed Bun's default idle timeout. The API client
+  // enforces its own whole-request deadline; idle sockets still expire after 255s.
+  const server = Bun.serve({ hostname: args.host, port: args.port, idleTimeout: 255, fetch });
   // The one line HTTP mode prints on stdout: test harnesses and process
   // managers read the bound port from it.
   process.stdout.write(`PORT:${server.port}\n`);
   log.info(`serving catalog ${catalog.name} on http://${args.host}:${server.port} (health: /health)`);
+  // Let active queries finish before shutdown; force exit after a bounded grace period.
+  let stopping = false;
+  const stop = () => {
+    if (stopping) return;
+    stopping = true;
+    log.info("shutting down HTTP listener; allowing active queries to finish");
+    server.stop(false);
+    setTimeout(() => process.exit(0), 250_000).unref();
+  };
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
 }

@@ -52,8 +52,12 @@ jobs:
     uses: Query-farm/vgi-actions/.github/workflows/docker-publish.yml@v1
     secrets: inherit
     with:
-      image_name: vgi-starter-worker
-      # Nothing to language-import in a Bun image; the /health boot smoke still runs.
+      image_name: vgi-specstream-worker
+      # Disposable credentials for the shared workflow’s HTTP boot smoke.
       smoke_import: ""
       health_port: "8000"
+      http_run_args: >-
+        -e SPECSTREAM_WORKER_TOKEN=$(openssl rand -hex 32)
+        -e VGI_SIGNING_KEY=$(openssl rand -hex 32)
+      image_test: python3 ci/check-docker.py
       version_check_cmd: "ci/check-version.sh"

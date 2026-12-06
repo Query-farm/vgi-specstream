@@ -1,0 +1,219 @@
+# SpecStream contract tests against the offline HTTP fixture, over all VGI transports.
+require vgi
+
+require-env SPECSTREAM_WORKER
+
+statement ok
+ATTACH 'specstream' (TYPE vgi, LOCATION '{SPECSTREAM_WORKER}');
+
+statement error
+SELECT count(*) FROM specstream.main.web_search('DuckDB');
+----
+SPECSTREAM_API_KEY
+
+statement ok
+CREATE SECRET specstream_test (TYPE specstream, API_KEY 'test-token');
+
+query ITTTI
+SELECT rank, title, url, snippet, next_page FROM specstream.main.web_search('DuckDB', num := 3) ORDER BY rank;
+----
+1	Result 1	https://example.com/1	Snippet 1	2
+2	Result 2	https://example.com/2	Snippet 2	2
+3	Result 3	https://example.com/3	Snippet 3	2
+
+query ITI
+SELECT rank, site, cited FROM specstream.main.web_search('DuckDB', num := 2) ORDER BY rank;
+----
+1	example.com	false
+2	NULL	NULL
+
+query III
+SELECT min(rank), max(rank), count(*) FROM specstream.main.web_search('DuckDB', page := 2);
+----
+11	20	10
+
+query III
+SELECT min(rank), max(rank), count(*) FROM specstream.main.web_search('DuckDB', page := 3);
+----
+21	25	5
+
+query I
+SELECT count(*) FROM specstream.main.web_search('DuckDB', page := 3) WHERE next_page IS NULL;
+----
+5
+
+query II
+SELECT count(*), sum(rank) FROM specstream.main.web_search('DuckDB', num := 100);
+----
+25	325
+
+query I
+SELECT count(*) FROM specstream.main.web_search('empty');
+----
+0
+
+query I
+SELECT count(*) FROM specstream.main.web_search('DuckDB', num := 2, speed := 'default', passages := true) WHERE answer_json LIKE '%DuckDB%';
+----
+2
+
+query ITI
+SELECT rank, link, next_start FROM specstream.main.custom_search('DuckDB', num := 3, start_index := 4) ORDER BY rank;
+----
+4	https://example.com/4	7
+5	https://example.com/5	7
+6	https://example.com/6	7
+
+query I
+SELECT count(*) FROM specstream.main.custom_search('empty');
+----
+0
+
+query I
+SELECT count(*) FROM specstream.main.custom_search('DuckDB', start_index := 21) WHERE next_start IS NULL;
+----
+5
+
+query TTT
+SELECT title, status, read_from FROM specstream.main.read('https://example.com/');
+----
+Example Domain	ok	live
+
+query I
+SELECT starts_with(text, '# Example Domain') FROM specstream.main.read('https://example.com/');
+----
+true
+
+query I
+SELECT starts_with(text, 'Example Domain') FROM specstream.main.read('https://example.com/', output_format := 'text');
+----
+true
+
+query T
+SELECT text FROM specstream.main.read('https://example.com/', output_format := 'html');
+----
+<h1>Example Domain</h1>
+
+query TTT
+SELECT status, title, reason FROM specstream.main.extract_pages(['https://example.com/', 'https://example.com/blocked', 'https://example.com/']) ORDER BY url;
+----
+ok	Example Domain	NULL
+blocked	NULL	robots.txt
+
+query I
+SELECT count(*) FROM specstream.main.extract_pages(list_transform(range(20), lambda i: 'https://example.com/' || i));
+----
+20
+
+# Consecutive queries and UNION ALL verify independent invocation state.
+query I
+SELECT sum(n) FROM (SELECT count(*) n FROM specstream.main.web_search('DuckDB', num := 3) UNION ALL SELECT count(*) n FROM specstream.main.web_search('DuckDB', num := 4));
+----
+7
+
+statement error
+SELECT * FROM specstream.main.web_search('DuckDB', num := 0);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.web_search('DuckDB', num := 101);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.web_search('DuckDB', page := 11);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.web_search('DuckDB', speed := 'slow');
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.web_search('DuckDB', passages := true);
+----
+passages requires
+
+statement error
+SELECT * FROM specstream.main.web_search('');
+----
+query must
+
+statement error
+SELECT * FROM specstream.main.web_search(NULL);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.web_search('DuckDB', num := NULL);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.custom_search('DuckDB', num := 11);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.custom_search('DuckDB', start_index := 0);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.read('ftp://example.com/');
+----
+HTTP(S)
+
+statement error
+SELECT * FROM specstream.main.read('https://example.com/', output_format := 'xml');
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.extract_pages([]::VARCHAR[]);
+----
+1 to 20
+
+statement error
+SELECT * FROM specstream.main.extract_pages([NULL]::VARCHAR[]);
+----
+HTTP(S)
+
+statement error
+SELECT * FROM specstream.main.extract_pages(NULL::VARCHAR[]);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM specstream.main.extract_pages(list_transform(range(21), lambda i: 'https://example.com/' || i));
+----
+1 to 20
+
+statement error
+SELECT * FROM specstream.main.web_search('error:402');
+----
+HTTP 402
+
+statement error
+SELECT * FROM specstream.main.web_search('error:503');
+----
+HTTP 503
+
+statement ok
+DROP SECRET specstream_test;
+
+statement ok
+CREATE SECRET specstream_bad (TYPE specstream, API_KEY 'bad-key');
+
+statement error
+SELECT count(*) FROM specstream.main.read('https://example.com/');
+----
+HTTP 401
+
+statement ok
+DROP SECRET specstream_bad;
+
+statement ok
+DETACH specstream;

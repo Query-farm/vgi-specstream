@@ -1,16 +1,10 @@
-# Private graders for the public vgi.agent_test_tasks in the worker's catalog metadata.
-# `vgi-lint lint --ai` runs an agent on each prompt and grades it with check_sql.
-# See https://github.com/Query-farm/vgi-lint-check (VGI920).
+# Optional L3 graders require a SpecStream key and make charged API calls.
 tasks:
-  - name: formal_greeting
-    reference_sql: SELECT starter.main.greet('Grace', 'formal') AS greeting
-  - name: sum_of_squares
-    reference_sql: SELECT sum(squared) AS total FROM starter.main.sequence_table(10)
-  - name: stepped_sequence
-    reference_sql: SELECT n FROM starter.main.sequence_table(4, step := 5) ORDER BY n
-  # Reads the public demo API (https://vgi-starter-api.query-farm.services/v1).
-  - name: items_per_category
-    check_sql: >-
-      SELECT count(*) = 3 AND sum(items) = 25
-      FROM (SELECT category, count(*) AS items
-            FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1') GROUP BY category)
+  - name: ranked_sources
+    reference_sql: SELECT rank, title, url FROM specstream.main.web_search('DuckDB VGI', num := 5) ORDER BY rank
+  - name: compatible_search
+    reference_sql: SELECT rank, title, link FROM specstream.main.custom_search('DuckDB SQL', num := 3) ORDER BY rank
+  - name: read_page
+    reference_sql: SELECT title, text FROM specstream.main.read('https://duckdb.org/') WHERE status = 'ok'
+  - name: batch_extract
+    reference_sql: SELECT status, count(*) AS pages FROM specstream.main.extract_pages(['https://duckdb.org/', 'https://arrow.apache.org/']) GROUP BY status ORDER BY status

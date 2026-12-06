@@ -6,3 +6,8 @@ duckdb_unittest_tempdir/
 .vgi-review-cache.json
 .vgi-sim-cache.json
 .DS_Store
+
+.env
+.env.*
+!.env.example
+verification*.json

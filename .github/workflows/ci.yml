@@ -26,6 +26,8 @@ jobs:
   quality:
     name: Typecheck + unit tests
     uses: Query-farm/vgi-actions/.github/workflows/ts-ci.yml@v1
+    with:
+      bun-version: "1.3.14"
 
   format:
     name: Format + lint (biome)
@@ -33,6 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
       - run: bun install --frozen-lockfile
       - run: bun x biome ci .
 
@@ -43,11 +47,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # template-only:start
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        # template-only:end
         # macOS minutes cost 10x on private repos; add macos-latest here when you need it.
-        # fork-only: os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         transport: [stdio, launch, http]
         exclude:
           - os: windows-latest
@@ -58,6 +59,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.14"
@@ -72,18 +75,29 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             # DuckDB can't exec the sh wrappers in bin/ on Windows, so compile
             # the worker and the recipe runner into standalone executables.
-            bun build src/worker.ts --compile --outfile dist/vgi-starter-worker.exe
+            bun build src/worker.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/vgi-specstream-worker.exe
             bun build examples/run.ts --compile --outfile dist/run-recipe.exe
-            WORKER="$(cygpath -m "$PWD/dist/vgi-starter-worker.exe")"
+            WORKER="$(cygpath -m "$PWD/dist/vgi-specstream-worker.exe")"
             RECIPES_WORKER="$(cygpath -m "$PWD/dist/run-recipe.exe")"
             HAYBARN_UNITTEST="$PWD/.tools/Scripts/haybarn-unittest.exe"
           else
-            WORKER="$PWD/bin/vgi-starter-worker"
+            WORKER="$PWD/bin/vgi-specstream-worker"
             RECIPES_WORKER="$PWD/bin/run-recipe"
             HAYBARN_UNITTEST="$PWD/.tools/bin/haybarn-unittest"
           fi
           export WORKER RECIPES_WORKER HAYBARN_UNITTEST
           TRANSPORT=${{ matrix.transport }} PYTHON="uv run --no-project python" ci/run-integration.sh
+
+  stock-duckdb:
+    name: Stock DuckDB 2.0.1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+      - uses: astral-sh/setup-uv@v6
+      - run: make test-duckdb test-production
 
   metadata:
     name: Metadata quality (vgi-lint)
@@ -91,26 +105,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
       - run: bun install --frozen-lockfile --production
       - name: Read fail_on from vgi-lint.toml
         id: lintcfg
         run: python3 -c 'import tomllib; print("fail_on=" + tomllib.load(open("vgi-lint.toml", "rb")).get("fail_on", "error"))' >> "$GITHUB_OUTPUT"
       - uses: Query-farm/vgi-lint-check@v2
         with:
-          location: ${{ github.workspace }}/bin/vgi-starter-worker
+          location: ${{ github.workspace }}/bin/vgi-specstream-worker
           # Set in vgi-lint.toml, so local runs and CI agree.
           fail-on: ${{ steps.lintcfg.outputs.fail_on }}
           # Set to false if your examples need real credentials or network access.
-          execute: true
+          execute: false
 
   docker:
-    name: Docker image smoke test
+    name: Linux image, authentication and concurrent SQL
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t worker:ci .
-      - name: HTTP /health
-        run: |
-          docker run -d --name smoke -p 8000:8000 worker:ci
-          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 1; done
-          docker logs smoke; exit 1
+      - run: make test-docker

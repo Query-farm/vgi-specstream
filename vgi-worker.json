@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "catalog": "specstream",
+  "worker": [
+    "bin/vgi-specstream-worker"
+  ],
+  "checks": [
+    {
+      "name": "search values",
+      "sql": "SELECT rank, title, url FROM specstream.main.web_search('DuckDB', num := 2) ORDER BY rank",
+      "rows": [
+        [
+          1,
+          "Result 1",
+          "https://example.com/1"
+        ],
+        [
+          2,
+          "Result 2",
+          "https://example.com/2"
+        ]
+      ]
+    },
+    {
+      "name": "search optional null",
+      "sql": "SELECT site, cited FROM specstream.main.web_search('DuckDB', num := 2) WHERE rank = 2",
+      "rows": [
+        [
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "name": "explicit page",
+      "sql": "SELECT min(rank), max(rank), count(*) FROM specstream.main.web_search('DuckDB', page := 2)",
+      "rows": [
+        [
+          11,
+          20,
+          10
+        ]
+      ]
+    },
+    {
+      "name": "last page",
+      "sql": "SELECT count(*) FROM specstream.main.web_search('DuckDB', page := 3) WHERE next_page IS NULL",
+      "rows": [
+        [
+          5
+        ]
+      ]
+    },
+    {
+      "name": "empty search",
+      "sql": "SELECT count(*) FROM specstream.main.web_search('empty')",
+      "rows": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "name": "larger batch",
+      "sql": "SELECT count(*), sum(rank) FROM specstream.main.web_search('DuckDB', num := 100)",
+      "rows": [
+        [
+          25,
+          325
+        ]
+      ]
+    },
+    {
+      "name": "default tier answer",
+      "sql": "SELECT answer_json LIKE '%DuckDB%' FROM specstream.main.web_search('DuckDB', num := 1, speed := 'default', passages := true)",
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    {
+      "name": "custom search",
+      "sql": "SELECT rank, link, next_start FROM specstream.main.custom_search('DuckDB', num := 2, start_index := 4) ORDER BY rank",
+      "rows": [
+        [
+          4,
+          "https://example.com/4",
+          6
+        ],
+        [
+          5,
+          "https://example.com/5",
+          6
+        ]
+      ]
+    },
+    {
+      "name": "empty custom search",
+      "sql": "SELECT count(*) FROM specstream.main.custom_search('empty')",
+      "rows": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "name": "read markdown",
+      "sql": "SELECT status, title, starts_with(text, '# Example Domain') FROM specstream.main.read('https://example.com/')",
+      "rows": [
+        [
+          "ok",
+          "Example Domain",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "read text",
+      "sql": "SELECT starts_with(text, 'Example Domain') FROM specstream.main.read('https://example.com/', output_format := 'text')",
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    {
+      "name": "batch extraction deduplication and errors",
+      "sql": "SELECT status, title, reason FROM specstream.main.extract_pages(['https://example.com/', 'https://example.com/blocked', 'https://example.com/']) ORDER BY url",
+      "rows": [
+        [
+          "ok",
+          "Example Domain",
+          null
+        ],
+        [
+          "blocked",
+          null,
+          "robots.txt"
+        ]
+      ]
+    },
+    {
+      "name": "twenty URL batch",
+      "sql": "SELECT count(*) FROM specstream.main.extract_pages(list_transform(range(20), lambda i: 'https://example.com/' || i))",
+      "rows": [
+        [
+          20
+        ]
+      ]
+    },
+    {
+      "name": "independent invocations",
+      "sql": "SELECT sum(n) FROM (SELECT count(*) n FROM specstream.main.web_search('DuckDB', num := 3) UNION ALL SELECT count(*) n FROM specstream.main.web_search('DuckDB', num := 4))",
+      "rows": [
+        [
+          7
+        ]
+      ]
+    }
+  ]
+}
