@@ -83,7 +83,7 @@ jobs:
             echo "Release ${GITHUB_REF_NAME} already exists."
           else
             gh release create "${GITHUB_REF_NAME}" --repo "$GITHUB_REPOSITORY" \
-              --title "${GITHUB_REF_NAME}" --generate-notes
+              --title "${GITHUB_REF_NAME}" --generate-notes --draft
           fi
 
   upload:
@@ -136,6 +136,12 @@ jobs:
           echo "::endgroup::"
           test -s "$OUT"
           echo "OUT=$OUT" >> "$GITHUB_ENV"
+
+      - uses: astral-sh/setup-uv@v6
+        if: matrix.platform == 'linux_amd64'
+      - name: Verify the native Linux release binary through stock DuckDB 2.0.1
+        if: matrix.platform == 'linux_amd64'
+        run: uv run --with duckdb==2.0.1 python ci/verify-duckdb.py --worker "$OUT" --auth-mode attach
 
       # Package in the layout the vgi extension's github-auto:// transport
       # expects (see vgi docs/github-transport.md):
@@ -213,3 +219,14 @@ jobs:
             UPLOAD+=("$f" "${f}.cosign.bundle" "${f}.provenance.sigstore.json")
           done
           gh release upload "${GITHUB_REF_NAME}" "${UPLOAD[@]}" --clobber
+
+  publish-release:
+    needs: [upload]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish only after every platform has built, signed and verified
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
