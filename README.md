@@ -41,7 +41,9 @@ WHERE status = 'ok';
 ```
 
 Change `LOCATION` to your absolute checkout path. The launcher resolves its own directory;
-DuckDB can start it from any working directory. `make package` builds a standalone
+DuckDB can start it from any working directory. Optional standalone builds for Linux,
+macOS ARM64 and Windows are distributed through [GitHub Releases](https://github.com/Query-farm/vgi-specstream/releases).
+`make package` builds a standalone
 `dist/vgi-specstream-worker` for the current host, which works without Bun or `node_modules`.
 Use its absolute path as `LOCATION` instead.
 

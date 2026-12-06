@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 — 2026-12-06
 
 - Add SpecStream `web_search`, `custom_search`, `read`, and `extract_pages` SQL table functions.
 - Add encrypted ATTACH API_KEY, named DuckDB secrets, and environment authentication.
