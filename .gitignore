@@ -11,3 +11,5 @@ duckdb_unittest_tempdir/
 .env.*
 !.env.example
 verification*.json
+
+__pycache__/

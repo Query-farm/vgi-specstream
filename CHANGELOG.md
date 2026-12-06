@@ -15,5 +15,8 @@
 - Verify two independent HTTP replicas behind a round-robin proxy with a shared signing
   key, separate SQLite files, and no session affinity.
 
+- Add portable, verified Sigstore build-provenance bundles for private releases;
+  public releases retain GitHub build-provenance attestations.
+
 Targets: @query-farm/vgi 0.52.1, DuckDB 2.0.1 with signed VGI from query_farm,
 Haybarn 2.0.1rc3 for SQLLogicTest, and vgi-lint-check 2.x (unpinned).
