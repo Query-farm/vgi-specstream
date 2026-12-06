@@ -11,8 +11,8 @@
 
 <p align="center">
   <a href="https://github.com/Query-farm/vgi-specstream/actions/workflows/ci.yml"><img src="https://github.com/Query-farm/vgi-specstream/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/Query-farm/vgi-specstream/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-45632F" alt="Release v0.1.0"></a>
-  <a href="docs/reference.md"><img src="https://img.shields.io/badge/docs-SQL_reference-D9A441" alt="SQL reference"></a>
+  <a href="https://github.com/Query-farm/vgi-specstream/releases/latest"><img src="https://img.shields.io/github/v/release/Query-farm/vgi-specstream?sort=semver&color=45632F" alt="Latest release"></a>
+  <a href="https://query.farm/products/orchard/connectors/specstream/"><img src="https://img.shields.io/badge/docs-Orchard-D9A441" alt="Documentation on Orchard"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-0BSD-blue" alt="License: 0BSD"></a>
   <a href="https://query.farm/vgi/"><img src="https://query.farm/media-kit/shields/vgi-worker.svg" alt="vgi worker: query.farm" height="20"></a>
 </p>
@@ -22,6 +22,15 @@
 [SpecStream](https://specstream.ai/) web search and page extraction as SQL. Search for
 ranked sources, read pages as Markdown, text or HTML, and join the results with your
 own data in DuckDB. Written in TypeScript and powered by [VGI](https://query.farm/vgi/).
+
+<p align="center">
+  <a href="https://query.farm/products/orchard/connectors/specstream/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://query.farm/media-kit/products/orchard/orchard-banner-dark.png">
+      <img src="https://query.farm/media-kit/products/orchard/orchard-banner-light.png" alt="SpecStream documentation on Orchard: functions, credentials and runnable SQL examples" width="640">
+    </picture>
+  </a>
+</p>
 
 ## Quick start
 
@@ -130,6 +139,7 @@ for arguments, result columns, pagination, extraction statuses and error handlin
 
 ## Documentation
 
+- **[Orchard: Search the Web and Read Pages with SpecStream](https://query.farm/products/orchard/connectors/specstream/)**: setup, credentials and the complete SQL catalog.
 - [SQL reference](docs/reference.md): functions, arguments, columns and examples.
 - [Deployment](docs/deployment.md): HTTP, Docker, configuration and multiple replicas.
 - [Release integrity](docs/releases.md): checksums, signatures and build provenance.
