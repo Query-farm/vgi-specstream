@@ -1,6 +1,7 @@
 # Validation record
 
-Verified on 2026-12-06 on macOS ARM64 and Linux ARM64 (Docker). The supported stock
+Verified on 2026-12-06 on macOS ARM64, Linux ARM64 (Docker), and GitHub-hosted Linux
+AMD64 and Windows AMD64 runners. The supported stock
 DuckDB target is **2.0.1**, with signed VGI extension `9773130dde` from `query_farm`.
 Validated profiles include one worker and two workers behind a round-robin proxy. Remote deployments require
 a TLS reverse proxy. Tests exercised HTTP on private loopback networks; a public TLS
@@ -22,11 +23,13 @@ deployment has not been provisioned.
 | --- | --- |
 | Starter baseline `make check` before adaptation | Passed |
 | `make check-production` (includes `make check`) | Passed |
+| [GitHub CI, commit `5be8bad`](https://github.com/Query-farm/vgi-specstream/actions/runs/47675994644) | All 10 jobs passed: TypeScript, unit tests, format/lint, metadata, Linux/Windows SQL, stock DuckDB, Docker and replicas |
 | Biome and strict `tsc --noEmit` | Passed |
 | Bun unit/subprocess tests | 20 passed, 121 assertions |
 | Haybarn 2.0.1rc3 SQLLogicTest, stdio | 145 assertions, 3 files, zero skips |
 | Haybarn 2.0.1rc3 SQLLogicTest, launch | 145 assertions, 3 files, zero skips |
 | Haybarn 2.0.1rc3 SQLLogicTest, HTTP | 109 assertions, 2 files, zero skips |
+| Windows AMD64 SQLLogicTest in GitHub CI | 145 assertions over stdio and 109 over HTTP, zero skips |
 | Stock DuckDB 2.0.1 fixture assertions | 14 passed; also passed separately with ATTACH keys and named secrets |
 | VGI skill bundled verifier, stock DuckDB 2.0.1 | 14 passed during initial implementation |
 | Metadata structural and behavioral checks | 100/100, zero findings, L1 and L2 |
@@ -58,10 +61,12 @@ fallback key so successful attachment/secret queries demonstrate credential prec
 Docker checks use the actual production image, not a substitute development server.
 
 L2 executes only the `ORDER BY rank LIMIT 0` example: it binds the schema without API
-calls. L3 agent simulation has not been run. Windows and Linux AMD64 are configured in
-CI/release workflows but were not executed on this ARM64 workstation. Remote GitHub
-Actions and Orchard hosting have not been exercised. Two local replicas were verified on macOS with separate SQLite files and the same signing
-key. The current functions keep no application state in `BoundStorage`; their continuation
+calls. L3 agent simulation and Orchard hosting have not been run. GitHub Actions verified
+Linux AMD64 (all three SQL transports, stock DuckDB 2.0.1, Docker and replicas) and Windows
+AMD64 (stdio and HTTP SQL). Release publication and the other compiled release artifacts
+have not been exercised. Two replicas were verified on both macOS and Linux with separate
+SQLite files and the same signing key. The current functions keep no application state in
+`BoundStorage`; their continuation
 state travels in signed cursors. Future uses of shared function state or blob externalization
 require a backend accessible to every replica. A hosted multi-machine deployment remains
 a separate operational check.
